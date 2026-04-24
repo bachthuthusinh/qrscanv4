@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Scan CCCD / VNeID</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+
+<style>
+body {
+  margin:0;
+  background:black;
+  color:white;
+  font-family:Arial;
+}
+
+header {
+  text-align:center;
+  padding:10px;
+  font-size:18px;
+}
+
+#reader {
+  width:100%;
+  height:60vh;
+}
+
+.card {
+  background:white;
+  color:black;
+  margin:10px;
+  padding:12px;
+  border-radius:12px;
+  font-size:14px;
+}
+
+.controls {
+  text-align:center;
+}
+
+button {
+  width:45%;
+  padding:14px;
+  margin:5px;
+  border:none;
+  border-radius:10px;
+  font-size:16px;
+}
+
+.start { background:#28a745; color:white; }
+.stop { background:#dc3545; color:white; }
+
+input {
+  width:90%;
+  padding:10px;
+  margin:5px;
+  border-radius:8px;
+  border:none;
+}
+</style>
+</head>
+
+<body>
+
+<header>📱 Scan CCCD / VNeID</header>
+
+<div id="reader"></div>
+
+<div class="card" id="result">Chưa có dữ liệu</div>
+
+<div class="controls">
+  <button class="start" onclick="startScan()">▶ Start</button>
+  <button class="stop" onclick="stopScan()">⏹ Stop</button>
+</div>
+
+<div class="card">
+  <b>Fallback (dán QR nếu không scan được):</b><br>
+  <input id="manual" placeholder="Dán nội dung QR vào đây">
+  <button onclick="handleManual()">Xử lý</button>
+</div>
+
+<script>
+const apiUrl = "https://script.google.com/macros/s/AKfycbyVaZ96NvvZuyRPYsOXgVG2_m6e0X4jXSWEmbznGGGF0bBbsdJ0xwmz5BKWs4749lu1qA/exec";
+
+let scanner;
+let scanned = false;
+
+/* format ngày dd/mm/yyyy */
+function formatDate(d){
+  if(!d) return "";
+  if(d.length === 8){
+    return d.slice(6,8) + "/" + d.slice(4,6) + "/" + d.slice(0,4);
+  }
+  return d;
+}
+
+/* parse dữ liệu */
+function parse(text){
+  console.log("RAW:", text);
+
+  // thử parse JSON (VNeID)
+  try {
+    let obj = JSON.parse(text);
+    return {
+      cccd: obj.id || "",
+      cmnd: "",
+      name: obj.name || "",
+      dob: formatDate(obj.dob || ""),
+      gender: obj.gender || "",
+      address: obj.address || "",
+      issueDate: ""
+    };
+  } catch {}
+
+  // CCCD dạng |
+  let p = text.split("|");
+
+  return {
+    cccd: p[0] || "",
+    cmnd: p[1] || "",
+    name: p[2] || "",
+    dob: formatDate(p[3] || ""),
+    gender: p[4] || "",
+    address: p[5] || "",
+    issueDate: formatDate(p[6] || "")
+  };
+}
+
+/* hiển thị */
+function show(d){
+  const now = new Date().toLocaleString("vi-VN");
+
+  document.getElementById("result").innerHTML =
+  `<b>${d.name}</b><br>
+   CCCD: ${d.cccd}<br>
+   CMND: ${d.cmnd}<br>
+   Giới tính: ${d.gender}<br>
+   Ngày sinh: ${d.dob}<br>
+   Địa chỉ: ${d.address}<br>
+   Ngày cấp: ${d.issueDate}<br>
+   <b>Thời gian quét: ${now}</b>`;
+}
+
+/* gửi dữ liệu */
+function send(d){
+  fetch(apiUrl,{
+    method:"POST",
+    body: JSON.stringify(d)
+  });
+}
+
+/* xử lý scan */
+function handle(text){
+  if(scanned) return;
+  scanned = true;
+
+  const data = parse(text);
+
+  show(data);
+  send(data);
+
+  navigator.vibrate(200);
+
+  setTimeout(()=>scanned=false,3000);
+}
+
+/* start scan */
+function startScan(){
+  scanner = new Html5Qrcode("reader");
+
+  scanner.start(
+    { facingMode: "environment" },
+    {
+      fps: 10,
+      qrbox: { width: 260, height: 260 }
+    },
+    (decodedText)=>handle(decodedText)
+  );
+}
+
+/* stop scan */
+function stopScan(){
+  if(scanner) scanner.stop();
+}
+
+/* fallback nhập tay */
+function handleManual(){
+  const text = document.getElementById("manual").value;
+  handle(text);
+}
+
+/* auto start */
+window.onload = () => {
+  startScan();
+};
+</script>
+
+</body>
+</html>
